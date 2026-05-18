@@ -1,0 +1,74 @@
+pipeline {
+    agent any
+
+    tools {
+        maven 'maven3'
+    }
+
+    environment {
+        SNYK_TOKEN = credentials('snyk-token')
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                git branch: 'main', url: 'https://github.com/darshant2003/webgoat.git'
+            }
+        }
+        stage('Build') {
+            steps {
+                sh 'mvn clean package -DskipTests'
+            }
+        }
+
+        stage('Snyk Open Source Scan') {
+            steps {
+                sh '''
+                snyk test \
+                --severity-threshold=high
+                --json-file-output=reports/oss-report.json || true
+                '''
+            }
+        }
+        stage('Snyk Code Scan') {
+            steps {
+                sh '''
+                snyk code test \
+                --severity-threshold=high
+                --json-file-output=reports/code.json || true
+                '''
+            }
+        }
+        stage('Docker Build') {
+            steps {
+                sh 'docker build -t myapp:latest .'
+            }
+        }
+        stage('Snyk Container Scan') {
+            steps {
+                sh '''
+                snyk container test myapp:latest \
+                --severity-threshold=high
+                --json-file-output=reports/container.json || true
+                '''
+            }
+        }
+        stage('Snyk IaC Scan') {
+            steps {
+                sh '''
+                snyk iac test . \
+                --severity-threshold=high
+                --json-file-output=reports/iac.json || true
+                '''
+            }
+        }
+    }
+    post {
+        success {
+            echo 'pipeline success'
+        }
+        failure {
+            echo 'pipeline failed due to vulnerabilities'
+        }
+    }
+}
