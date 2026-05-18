@@ -72,3 +72,81 @@ pipeline {
         }
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+stage('Snyk Open Source Scan') {
+    steps {
+        catchError(buildResult: 'SUCCESS', stageResult: 'FAILURE') {
+
+            sh '''
+            snyk test \
+            --severity-threshold=high \
+            --json-file-output=reports/oss-report.json
+            '''
+
+            sh '''
+            snyk-to-html \
+            -i reports/oss-report.json \
+            -o reports/oss-report.html
+            '''
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+stage('Snyk Code Scan') {
+    steps {
+        catchError(buildResult: 'SUCCESS', stageResult: 'FAILURE') {
+
+            sh '''
+            snyk code test \
+            --severity-threshold=high \
+            --json-file-output=reports/code-report.json
+            '''
+
+            sh '''
+            snyk-to-html \
+            -i reports/code-report.json \
+            -o reports/code-report.html
+            '''
+        }
+    }
+}
