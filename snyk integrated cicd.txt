@@ -159,6 +159,115 @@ stage('Snyk Code Scan') {
 
 
 
+fail build once the vuln found on every stage and get the report
+
+
+
+
+
+pipeline {
+
+    agent any
+
+    tools {
+        maven 'maven3'
+    }
+
+    environment {
+        SNYK_TOKEN = credentials('snyk-token')
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                git branch: 'main',
+                url: 'https://github.com/darshant2003/webgoat.git'
+            }
+        }
+
+        stage('Create Reports Directory') {
+            steps {
+                sh 'mkdir -p reports'
+            }
+        }
+
+        stage('Build') {
+            steps {
+                sh 'mvn clean package -DskipTests'
+            }
+        }
+
+        stage('Snyk Open Source Scan') {
+            steps {
+
+                sh '''
+                snyk test \
+                --severity-threshold=high \
+                --json | snyk-to-html \
+                -o reports/oss.html
+                '''
+            }
+        }
+
+        stage('Snyk Code Scan') {
+            steps {
+
+                sh '''
+                snyk code test \
+                --severity-threshold=high \
+                --json | snyk-to-html \
+                -o reports/code.html
+                '''
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                sh 'docker build -t myapp:latest .'
+            }
+        }
+
+        stage('Snyk Container Scan') {
+            steps {
+
+                sh '''
+                snyk container test myapp:latest \
+                --severity-threshold=high \
+                --json | snyk-to-html \
+                -o reports/container.html
+                '''
+            }
+        }
+
+        stage('Snyk IaC Scan') {
+            steps {
+
+                sh '''
+                snyk iac test . \
+                --severity-threshold=high \
+                --json | snyk-to-html \
+                -o reports/iac-report.html
+                '''
+            }
+        }
+    }
+
+    post {
+
+        always {
+            archiveArtifacts artifacts: 'reports/*', fingerprint: true
+        }
+
+        success {
+            echo 'Pipeline success'
+        }
+
+        failure {
+            echo 'Pipeline failed due to vulnerabilities'
+        }
+    }
+}
 
 
 
@@ -178,7 +287,10 @@ stage('Snyk Code Scan') {
 
 
 
-End to End policy based buld fail script
+
+
+
+End to End policy based build fail script and get report for every stage
 
 
 
@@ -292,6 +404,160 @@ pipeline {
 
         failure {
             echo 'Pipeline failed due to build or execution issues'
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+end to end stop building on vuln findings
+
+
+
+
+pipeline {
+
+    agent any
+
+    tools {
+        maven 'maven3'
+    }
+
+    environment {
+        SNYK_TOKEN = credentials('snyk-token')
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                git branch: 'main',
+                url: 'https://github.com/darshant2003/webgoat.git'
+            }
+        }
+
+        stage('Create Reports Directory') {
+            steps {
+                sh 'mkdir -p reports'
+            }
+        }
+
+        stage('Build') {
+            steps {
+                sh 'mvn clean package -DskipTests'
+            }
+        }
+
+        stage('Snyk Open Source Scan') {
+            steps {
+
+                sh '''
+                snyk test \
+                --severity-threshold=high \
+                --json-file-output=reports/oss.json
+                '''
+
+                sh '''
+                snyk-to-html \
+                -i reports/oss.json \
+                -o reports/oss.html
+                '''
+                 sh '''
+                 snyk test \
+                 --severity-threshold=high
+                 '''
+            }
+        }
+
+        stage('Snyk Code Scan') {
+            steps {
+
+                sh '''
+                snyk code test \
+                --severity-threshold=high \
+                --json-file-output=reports/code.json
+                '''
+
+                sh '''
+                snyk-to-html \
+                -i reports/code.json \
+                -o reports/code.html
+                '''
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                sh 'docker build -t myapp:latest .'
+            }
+        }
+
+        stage('Snyk Container Scan') {
+            steps {
+
+                sh '''
+                snyk container test myapp:latest \
+                --severity-threshold=high \
+                --json-file-output=reports/container.json
+                '''
+
+                sh '''
+                snyk-to-html \
+                -i reports/container.json \
+                -o reports/container.html
+                '''
+            }
+        }
+
+        stage('Snyk IaC Scan') {
+            steps {
+
+                sh '''
+                snyk iac test . \
+                --severity-threshold=high \
+                --json-file-output=reports/iac.json
+                '''
+
+                sh '''
+                snyk-to-html \
+                -i reports/iac.json \
+                -o reports/iac.html
+                '''
+            }
+        }
+    }
+
+    post {
+
+        always {
+            archiveArtifacts artifacts: 'reports/*', fingerprint: true
+        }
+
+        success {
+            echo 'Pipeline Success'
+        }
+
+        failure {
+            echo 'Pipeline Failed due to High/Critical Vulnerabilities'
         }
     }
 }
